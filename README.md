@@ -333,6 +333,8 @@ As per the TMDB Terms of Use:
 ---
 
 ## License & Credits
-This repository is an adaptation of [MOCTALE](https://github.com/anshthakurgit/MOCTALE), originally created by **Ansh Thakur** (`anshthakurgit`).
+Copyright © 2026 **Ansh Thakur**. All rights reserved.
 
-This copy is maintained by **hereisansh** and includes local changes such as the YouTube trailer link. The provided project had no separate `LICENSE` file; check with the original author before redistributing or reusing their work.
+Created and maintained by **Ansh Thakur** (`hereisansh`) as an **Engineering Minor Project**.
+
+Academic Year: 2026.
