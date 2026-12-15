@@ -186,7 +186,7 @@ MOCTALE/
 
 ### Step 1: Clone Repository
 ```bash
-git clone https://github.com/anshthakurgit/MOCTALE.git
+git clone https://github.com/hereisansh/MOCTALE.git
 cd MOCTALE
 ```
 
@@ -333,5 +333,7 @@ As per the TMDB Terms of Use:
 ---
 
 ## License & Credits
+Copyright © 2026 **Ansh Thakur**. All rights reserved.
+
 Developed as an **Engineering Minor Project** by **Ansh Thakur**.  
 Academic Year: 2026.
