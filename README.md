@@ -333,8 +333,8 @@ As per the TMDB Terms of Use:
 ---
 
 ## License & Credits
-Copyright © 2026 **Ansh Thakur**. All rights reserved.
+Copyright © 2026 **Ansh Sharma**. All rights reserved.
 
-Created and maintained by **Ansh Thakur** (`hereisansh`) as an **Engineering Minor Project**.
+Created and maintained by **Ansh Sharma** (`hereisansh`) as an **Engineering Minor Project**.
 
 Academic Year: 2026.
