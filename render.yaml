@@ -11,7 +11,3 @@ services:
         value: 3.11.9
       - key: FLASK_ENV
         value: production
-      - key: TMDB_API_KEY
-        value: false
-      - key: TMDB_ACCESS_TOKEN
-        value: false

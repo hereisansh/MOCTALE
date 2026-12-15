@@ -1,6 +1,6 @@
 """
 Moctale — Automated Test Suite
-Covers: Data integrity, model artifacts, search, recommendations, edge cases, TMDB resilience, and Flask REST API.
+Covers: Data integrity, model artifacts, search, recommendations, edge cases, and Flask REST API.
 """
 
 import sys
@@ -12,7 +12,6 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.recommender import recommender
-from src.tmdb_client import TMDBClient
 from app import app
 
 
@@ -75,7 +74,7 @@ class TestMoctaleSystem(unittest.TestCase):
     # 3. Recommendation Engine Tests
     def test_09_recommend_avatar(self):
         """Test recommendations for 'Avatar'."""
-        res = recommender.recommend("Avatar", top_k=5, enrich_tmdb=False)
+        res = recommender.recommend("Avatar", top_k=5)
         self.assertTrue(res["success"])
         self.assertEqual(res["selected_movie"]["title"], "Avatar")
         self.assertEqual(len(res["recommendations"]), 5)
@@ -85,42 +84,26 @@ class TestMoctaleSystem(unittest.TestCase):
         self.assertNotIn("Avatar", rec_titles)
 
     def test_10_recommend_by_movie_id(self):
-        """Test recommendations using integer TMDB ID (19995 for Avatar)."""
-        res = recommender.recommend(19995, top_k=5, enrich_tmdb=False)
+        """Test recommendations using integer dataset movie ID (19995 for Avatar)."""
+        res = recommender.recommend(19995, top_k=5)
         self.assertTrue(res["success"])
         self.assertEqual(res["selected_movie"]["title"], "Avatar")
 
     def test_11_recommend_end_of_dataset_movie(self):
         """Test recommendation for movie at the exact end of dataset ('My Date with Drew')."""
         last_movie = recommender.movies_df.iloc[-1]["title"]
-        res = recommender.recommend(last_movie, top_k=5, enrich_tmdb=False)
+        res = recommender.recommend(last_movie, top_k=5)
         self.assertTrue(res["success"])
         self.assertEqual(len(res["recommendations"]), 5)
 
     def test_12_recommend_invalid_movie(self):
         """Test recommendation for a non-existent movie."""
-        res = recommender.recommend("NonExistentFakeMovieXYZ", top_k=5, enrich_tmdb=False)
+        res = recommender.recommend("NonExistentFakeMovieXYZ", top_k=5)
         self.assertFalse(res["success"])
         self.assertIsNone(res["selected_movie"])
         self.assertEqual(res["recommendations"], [])
 
-    # 4. TMDB Client & Fallback Tests
-    def test_13_tmdb_fallback_on_invalid_id(self):
-        """Ensure TMDB client returns a safe fallback for invalid ID without throwing."""
-        client = TMDBClient()
-        meta = client.get_movie_metadata(-999)
-        self.assertIsNotNone(meta)
-        self.assertIn("poster_url", meta)
-        self.assertTrue(meta["poster_url"].endswith(".svg"))
-
-    def test_14_tmdb_client_offline_behavior(self):
-        """Ensure client falls back safely when credentials are missing or wrong."""
-        dummy_client = TMDBClient(api_key="invalid_key", access_token="")
-        meta = dummy_client.get_movie_metadata(99999999)
-        self.assertIsNotNone(meta)
-        self.assertEqual(meta["poster_url"], "/static/images/poster_placeholder.svg")
-
-    # 5. Flask API Route Tests
+    # 4. Flask API Route Tests
     def test_15_flask_health_endpoint(self):
         """Verify GET /health returns 200 and healthy status."""
         r = self.client.get("/health")
@@ -167,7 +150,7 @@ class TestMoctaleSystem(unittest.TestCase):
         self.assertTrue(data["success"])
         self.assertEqual(data["movie"]["title"], "Avatar")
 
-    # 6. Archive Pagination & Poster-First Tests
+    # 5. Archive Pagination & Placeholder Poster Tests
     def test_21_archive_pagination(self):
         """Verify GET /api/archive returns requested page size and pagination metadata."""
         r = self.client.get("/api/archive?page=1&limit=12")
@@ -188,13 +171,13 @@ class TestMoctaleSystem(unittest.TestCase):
         overlap = ids_p1.intersection(ids_p2)
         self.assertEqual(len(overlap), 0, f"Found duplicate movie IDs across pages: {overlap}")
 
-    def test_23_archive_poster_first(self):
-        """Verify all archive movies have verified TMDB posters and not placeholders."""
+    def test_23_archive_placeholder_posters(self):
+        """Verify all archive movies use the local placeholder poster."""
         r = self.client.get("/api/archive?page=1&limit=12")
         movies = r.get_json()["movies"]
         for m in movies:
             self.assertIn("poster_url", m)
-            self.assertTrue(m["poster_url"].startswith("https://image.tmdb.org/t/p/w500/"))
+            self.assertEqual(m["poster_url"], "/static/images/poster_placeholder.svg")
 
     def test_24_archive_invalid_params(self):
         """Verify boundary pagination parameters are normalized safely."""
@@ -204,7 +187,7 @@ class TestMoctaleSystem(unittest.TestCase):
         self.assertEqual(data["page"], 1)
         self.assertLessEqual(len(data["movies"]), 24)
 
-    # 7. ML Engine & Inspection Route Tests
+    # 6. ML Engine & Inspection Route Tests
     def test_25_ml_stats_api(self):
         """Verify GET /api/ml-stats returns verified dimensions and statistics."""
         r = self.client.get("/api/ml-stats")
@@ -236,151 +219,6 @@ class TestMoctaleSystem(unittest.TestCase):
         r2 = self.client.get("/architecture")
         self.assertEqual(r2.status_code, 200)
         self.assertIn(b"The Intelligence Behind Moctale", r2.data)
-
-    # 8. Movie Poster Retrieval & Recovery Tests
-    def test_28_target_movies_poster_resolution(self):
-        """
-        Verify reliable poster resolution for all 10 target films specified in requirements:
-        1. Batman (1966) — TMDB ID 2661
-        2. G-Force (2009) — TMDB ID 19585
-        3. The Croods (2013) — TMDB ID 49519
-        4. Jimmy Neutron: Boy Genius (2001) — TMDB ID 12589
-        5. Minions (2015) — TMDB ID 211672
-        6. Inception (2010) — TMDB ID 27205
-        7. Pulp Fiction (1994) — TMDB ID 680
-        8. The Dark Knight (2008) — TMDB ID 155
-        9. Interstellar (2014) — TMDB ID 157336
-        10. Avatar (2009) — TMDB ID 19995
-        """
-        client = TMDBClient()
-        target_movies = [
-            (2661, "Batman", 1966),
-            (19585, "G-Force", 2009),
-            (49519, "The Croods", 2013),
-            (12589, "Jimmy Neutron: Boy Genius", 2001),
-            (211672, "Minions", 2015),
-            (27205, "Inception", 2010),
-            (680, "Pulp Fiction", 1994),
-            (155, "The Dark Knight", 2008),
-            (157336, "Interstellar", 2014),
-            (19995, "Avatar", 2009),
-        ]
-
-        for movie_id, title, year in target_movies:
-            meta = client.get_movie_metadata(movie_id, title=title, release_year=year)
-            self.assertIsNotNone(meta, f"Metadata null for {title} ({movie_id})")
-            poster_url = meta.get("poster_url", "")
-            
-            # Must NOT be placeholder
-            self.assertNotEqual(
-                poster_url, 
-                "/static/images/poster_placeholder.svg", 
-                f"Movie '{title}' ({movie_id}) returned fallback placeholder instead of verified poster"
-            )
-            
-            # Must be valid TMDB image URL
-            self.assertTrue(
-                poster_url.startswith("https://image.tmdb.org/t/p/w500/"),
-                f"Movie '{title}' poster URL '{poster_url}' is not a valid TMDB image URL"
-            )
-            
-            # Minions specifically must NOT return the known 404 path
-            if movie_id == 211672:
-                self.assertNotIn(
-                    "/dr0Fk1eha7EoxZ4amOH2OiFqd5.jpg",
-                    poster_url,
-                    "Minions returned the broken 404 poster path!"
-                )
-                self.assertIn(
-                    "/dr02BdCNAUPVU07aOodwPYv6HCf.jpg",
-                    poster_url,
-                    "Minions did not resolve to genuine verified poster path"
-                )
-
-    def test_29_invalid_candidate_recovery(self):
-        """Verify check_poster_usable accurately detects 404 broken URLs vs valid posters."""
-        client = TMDBClient()
-        # The broken Minions path that returns 404
-        broken_path = "/dr0Fk1eha7EoxZ4amOH2OiFqd5.jpg"
-        self.assertFalse(
-            client.check_poster_usable(broken_path),
-            "check_poster_usable should return False for 404 image path"
-        )
-        
-        # Valid verified Minions path
-        valid_path = "/dr02BdCNAUPVU07aOodwPYv6HCf.jpg"
-        self.assertTrue(
-            client.check_poster_usable(valid_path),
-            "check_poster_usable should return True for verified usable image path"
-        )
-
-    def test_30_reject_unrelated_movie_matching(self):
-        """Verify strict matching rejects unrelated titles or divergent release years (Req 10)."""
-        client = TMDBClient()
-        
-        # Completely different titles
-        self.assertFalse(
-            client._verify_movie_match("The Godfather", 1972, "Minions", "Minions", "2015-06-17"),
-            "Should reject completely different movie titles"
-        )
-        
-        # Same title but divergent release year (1966 vs 2022)
-        self.assertFalse(
-            client._verify_movie_match("Batman", 1966, "The Batman", "The Batman", "2022-03-04"),
-            "Should reject matching title with divergent release year (> 1 year difference)"
-        )
-        
-        # Matching title and release year
-        self.assertTrue(
-            client._verify_movie_match("Minions", 2015, "Minions", "Minions", "2015-07-10"),
-            "Should accept matching title and release year"
-        )
-        
-        # Matching title with international release year delta of 1
-        self.assertTrue(
-            client._verify_movie_match("Inception", 2010, "Inception", "Inception", "2011-01-14"),
-            "Should accept matching title with +/- 1 year release delta"
-        )
-
-    def test_31_null_and_offline_fallback(self):
-        """Verify safe fallback placeholder is returned when both ID lookup and search fail."""
-        client = TMDBClient()
-        meta = client.get_movie_metadata(movie_id=None, title="XYZNonExistentRandomFilm9999", release_year=1901)
-        self.assertEqual(meta["poster_url"], "/static/images/poster_placeholder.svg")
-        self.assertIsNone(meta["backdrop_url"])
-
-    def test_32_search_movies_enriched_with_posters(self):
-        """Verify /api/search and search_movies enrich results with valid poster_url."""
-        results = recommender.search_movies("Batman", limit=5)
-        self.assertGreater(len(results), 0)
-        for r in results:
-            self.assertIn("poster_url", r)
-            self.assertTrue(len(r["poster_url"]) > 0)
-        
-        # Check that Batman 1966 has verified poster
-        batman_1966 = next((r for r in results if r["movie_id"] == 2661), None)
-        if batman_1966:
-            self.assertEqual(
-                batman_1966["poster_url"],
-                "https://image.tmdb.org/t/p/w500/zzoPxWHnPa0eyfkMLgwbNvdEcVF.jpg"
-            )
-
-    def test_33_flask_api_target_movie_endpoints(self):
-        """Verify GET /api/movie/<id> returns resolved posters for target movies via Flask."""
-        # Test Minions (211672)
-        r_minions = self.client.get("/api/movie/211672")
-        self.assertEqual(r_minions.status_code, 200)
-        data_minions = r_minions.get_json()
-        self.assertTrue(data_minions["success"])
-        self.assertIn("/dr02BdCNAUPVU07aOodwPYv6HCf.jpg", data_minions["movie"]["poster_url"])
-
-        # Test Batman 1966 (2661)
-        r_batman = self.client.get("/api/movie/2661")
-        self.assertEqual(r_batman.status_code, 200)
-        data_batman = r_batman.get_json()
-        self.assertTrue(data_batman["success"])
-        self.assertIn("/zzoPxWHnPa0eyfkMLgwbNvdEcVF.jpg", data_batman["movie"]["poster_url"])
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -10,7 +10,6 @@ from flask import Flask, render_template, request, jsonify
 from dotenv import load_dotenv
 
 from src.recommender import recommender
-from src.tmdb_client import tmdb_client
 
 load_dotenv()
 
@@ -96,7 +95,7 @@ def api_recommend():
     """
     Generate movie recommendations.
     Query parameters:
-        movie: movie title string or integer TMDB ID
+        movie: movie title string or dataset movie ID
         top_k: number of recommendations (default: 5, max: 10)
     """
     query = request.args.get("movie", "").strip()
@@ -114,7 +113,7 @@ def api_recommend():
         top_k = 5
 
     try:
-        data = recommender.recommend(query, top_k=top_k, enrich_tmdb=True)
+        data = recommender.recommend(query, top_k=top_k)
         status_code = 200 if data["success"] else 404
         return jsonify(data), status_code
     except Exception as e:
@@ -128,9 +127,9 @@ def api_recommend():
 
 @app.route("/api/movie/<int:movie_id>")
 def api_movie_details(movie_id):
-    """Retrieve full movie details including TMDB metadata."""
+    """Retrieve full movie details from the local dataset."""
     try:
-        movie = recommender.get_movie_by_id(movie_id, enrich_tmdb=True)
+        movie = recommender.get_movie_by_id(movie_id)
         if not movie:
             return jsonify({"success": False, "message": f"Movie ID {movie_id} not found."}), 404
         return jsonify({"success": True, "movie": movie}), 200
@@ -192,7 +191,7 @@ def api_ml_inspect():
     """
     Inspect a movie's internal feature vector and similarity calculations.
     Query parameters:
-        movie: title string or integer TMDB ID
+        movie: title string or dataset movie ID
     """
     query = request.args.get("movie", "Inception").strip()
     try:

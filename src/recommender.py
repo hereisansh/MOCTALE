@@ -15,12 +15,11 @@ import pandas as pd
 from scipy import sparse
 from sklearn.metrics.pairwise import cosine_similarity
 
-from src.tmdb_client import tmdb_client
-
 logger = logging.getLogger(__name__)
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 ARTIFACTS_DIR = BASE_DIR / "artifacts"
+POSTER_PLACEHOLDER = "/static/images/poster_placeholder.svg"
 
 
 class MovieRecommender:
@@ -160,7 +159,6 @@ class MovieRecommender:
             mid = int(row["movie_id"])
             m_title = str(row["title"])
             m_year = int(row["release_year"]) if pd.notnull(row["release_year"]) else None
-            tmdb_meta = tmdb_client.get_movie_metadata(mid, title=m_title, release_year=m_year)
             results.append({
                 "movie_id": mid,
                 "title": m_title,
@@ -168,12 +166,12 @@ class MovieRecommender:
                 "genres": row["genres_list"] if isinstance(row["genres_list"], list) else [],
                 "director": str(row["director"]),
                 "vote_average": float(row["vote_average"]) if pd.notnull(row["vote_average"]) else 0.0,
-                "poster_url": tmdb_meta.get("poster_url"),
+                "poster_url": POSTER_PLACEHOLDER,
             })
         return results
 
-    def get_movie_by_id(self, movie_id: int, enrich_tmdb: bool = True) -> Optional[Dict[str, Any]]:
-        """Retrieve full movie record by TMDB movie_id."""
+    def get_movie_by_id(self, movie_id: int) -> Optional[Dict[str, Any]]:
+        """Retrieve a full movie record from the local movie dataset."""
         self._ensure_loaded()
         idx = self._id_to_idx.get(movie_id)
         if idx is None:
@@ -191,30 +189,16 @@ class MovieRecommender:
             "director": str(row["director"]),
             "vote_average": float(row["vote_average"]) if pd.notnull(row["vote_average"]) else 0.0,
             "runtime": int(row["runtime"]) if pd.notnull(row["runtime"]) else None,
+            "poster_url": POSTER_PLACEHOLDER,
+            "backdrop_url": None,
+            "tagline": "",
         }
-
-        if enrich_tmdb:
-            tmdb_meta = tmdb_client.get_movie_metadata(
-                movie_id,
-                title=movie_data.get("title"),
-                release_year=movie_data.get("release_year")
-            )
-            movie_data.update({
-                "poster_url": tmdb_meta.get("poster_url"),
-                "backdrop_url": tmdb_meta.get("backdrop_url"),
-                "tagline": tmdb_meta.get("tagline"),
-                "trailer_url": tmdb_meta.get("trailer_url"),
-                "tmdb_url": tmdb_meta.get("tmdb_url"),
-                "has_tmdb_poster": tmdb_meta.get("has_tmdb_poster", False),
-            })
-
         return movie_data
 
     def recommend(
         self,
         query: Any,
-        top_k: int = 5,
-        enrich_tmdb: bool = True
+        top_k: int = 5
     ) -> Dict[str, Any]:
         """
         Generate top_k recommendations for a movie identified by title or ID.
@@ -280,24 +264,13 @@ class MovieRecommender:
                 "vote_average": float(rec_row["vote_average"]) if pd.notnull(rec_row["vote_average"]) else 0.0,
                 "similarity_score": score,
                 "match_percentage": int(round(score * 100)),
+                "poster_url": POSTER_PLACEHOLDER,
+                "backdrop_url": None,
+                "tagline": "",
             }
-
-            if enrich_tmdb:
-                tmdb_meta = tmdb_client.get_movie_metadata(
-                    rec_id,
-                    title=str(rec_row["title"]),
-                    release_year=int(rec_row["release_year"]) if pd.notnull(rec_row["release_year"]) else None
-                )
-                rec_dict.update({
-                    "poster_url": tmdb_meta.get("poster_url"),
-                    "backdrop_url": tmdb_meta.get("backdrop_url"),
-                    "tagline": tmdb_meta.get("tagline"),
-                    "has_tmdb_poster": tmdb_meta.get("has_tmdb_poster", False),
-                })
-
             recommendations.append(rec_dict)
 
-        selected_movie = self.get_movie_by_id(int(self.movies_df.iloc[idx]["movie_id"]), enrich_tmdb=enrich_tmdb)
+        selected_movie = self.get_movie_by_id(int(self.movies_df.iloc[idx]["movie_id"]))
 
         return {
             "success": True,
@@ -330,7 +303,7 @@ class MovieRecommender:
             idx = self.find_movie_index(title)
             if idx is not None:
                 movie_id = int(self.movies_df.iloc[idx]["movie_id"])
-                details = self.get_movie_by_id(movie_id, enrich_tmdb=True)
+                details = self.get_movie_by_id(movie_id)
                 if details:
                     featured.append(details)
             if len(featured) >= limit:
@@ -339,48 +312,21 @@ class MovieRecommender:
         return featured
 
     def get_archive_movies(self, page: int = 1, limit: int = 12) -> Dict[str, Any]:
-        """
-        Return poster-first paginated movies for the Archive view.
-        Strictly includes only movies with verified high-definition poster artwork,
-        preventing placeholder-heavy cards. Prevents duplicates and tracks pagination.
-        """
+        """Return paginated movie records from the local dataset."""
         self._ensure_loaded()
         if page < 1:
             page = 1
         if limit < 1 or limit > 50:
             limit = 12
 
-        # 1. Build or retrieve the poster-first verified catalog
-        if not hasattr(self, "_poster_verified_movie_ids") or not self._poster_verified_movie_ids:
-            verified_ids = []
-            seen = set()
-
-            # First priority: persistent cache movies with verified usable posters
-            cache_keys = [int(k) for k in tmdb_client._cache.keys() if str(k).isdigit() and tmdb_client._cache[k].get("poster_path")]
-            for mid in cache_keys:
-                if mid in self._id_to_idx and mid not in seen:
-                    verified_ids.append(mid)
-                    seen.add(mid)
-
-            # Second priority: curated registry movies with verified high-definition poster paths
-            from src.tmdb_client import VERIFIED_POSTER_REGISTRY
-            for mid in VERIFIED_POSTER_REGISTRY.keys():
-                if mid in self._id_to_idx and mid not in seen:
-                    verified_ids.append(mid)
-                    seen.add(mid)
-
-            self._poster_verified_movie_ids = verified_ids
-
-        total_available = len(self._poster_verified_movie_ids)
+        total_available = len(self.movies_df)
         start_idx = (page - 1) * limit
         end_idx = start_idx + limit
-        page_ids = self._poster_verified_movie_ids[start_idx:end_idx]
-
-        movies_data = []
-        for mid in page_ids:
-            details = self.get_movie_by_id(mid, enrich_tmdb=True)
-            if details:
-                movies_data.append(details)
+        page_rows = self.movies_df.iloc[start_idx:end_idx]
+        movies_data = [
+            self.get_movie_by_id(int(row["movie_id"]))
+            for _, row in page_rows.iterrows()
+        ]
 
         return {
             "success": True,
@@ -457,7 +403,7 @@ class MovieRecommender:
             active_dimensions = vec.nnz
 
         # Get top 5 recommendations with similarity breakdown
-        rec_res = self.recommend(movie_id, top_k=5, enrich_tmdb=True)
+        rec_res = self.recommend(movie_id, top_k=5)
 
         return {
             "success": True,

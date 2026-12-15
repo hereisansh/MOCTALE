@@ -658,15 +658,9 @@ document.addEventListener('DOMContentLoaded', () => {
       modalCast.innerHTML = `<span style="color: var(--text-muted); font-size: 0.85rem;">Cast data unavailable</span>`;
     }
 
-    const trailerUrl = movie.trailer_url;
-    if (trailerUrl && /^https:\/\/(www\.)?youtube\.com\/watch\?v=[\w-]+/.test(trailerUrl)) {
-      modalTrailerLink.href = trailerUrl;
-      modalTrailerLink.textContent = 'Watch Trailer on YouTube ↗';
-    } else {
-      const searchTerms = `${movie.title || ''} ${movie.release_year || ''} official trailer`;
-      modalTrailerLink.href = `https://www.youtube.com/results?search_query=${encodeURIComponent(searchTerms.trim())}`;
-      modalTrailerLink.textContent = 'Search Trailer on YouTube ↗';
-    }
+    const searchTerms = `${movie.title || ''} ${movie.release_year || ''} official trailer`;
+    modalTrailerLink.href = `https://www.youtube.com/results?search_query=${encodeURIComponent(searchTerms.trim())}`;
+    modalTrailerLink.textContent = 'Search Trailer on YouTube ↗';
     modalTrailerLink.style.display = 'inline-block';
 
     modalExploreBtn.onclick = () => {

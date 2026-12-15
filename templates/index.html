@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>MOCTALE — Discover Movies Beyond Your Taste</title>
-  <meta name="description" content="A machine learning content-based movie recommendation platform powered by natural language tag vectorization and cosine similarity on the TMDB corpus.">
+  <meta name="description" content="A movie recommendation platform powered by local movie data, natural language processing, and cosine similarity.">
   
   <!-- Favicon -->
   <link rel="icon" type="image/svg+xml" href="/static/images/poster_placeholder.svg">
@@ -248,14 +248,14 @@
 
           <div class="modal-footer-actions">
             <button id="modalExploreBtn" class="btn-primary">Explore Similar Films</button>
-            <a id="modalTrailerLink" href="#" target="_blank" rel="noopener noreferrer" class="btn-outline">Watch Trailer on YouTube ↗</a>
+            <a id="modalTrailerLink" href="#" target="_blank" rel="noopener noreferrer" class="btn-outline">Search Trailer on YouTube ↗</a>
           </div>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- Footer with TMDB Attribution -->
+  <!-- Footer -->
   <footer class="site-footer" id="about">
     <div class="container">
       <div class="footer-grid">
@@ -280,22 +280,9 @@
           </ul>
         </div>
 
-        <!-- TMDB Official Attribution -->
         <div>
-          <h4 class="footer-heading">Attribution</h4>
-          <div class="tmdb-attribution-box">
-            <div class="tmdb-logo-wrapper">
-              <img src="/static/images/tmdb_logo.svg" alt="The Movie Database (TMDB) Logo" width="160" height="14">
-            </div>
-            <div class="tmdb-badge-stripes">
-              <div class="stripe-navy"></div>
-              <div class="stripe-blue"></div>
-              <div class="stripe-green"></div>
-            </div>
-            <p class="tmdb-legal-disclaimer">
-              This product uses the TMDB API but is not endorsed or certified by TMDB. Movie posters, backdrop imagery, and metadata are provided courtesy of The Movie Database.
-            </p>
-          </div>
+          <h4 class="footer-heading">Movie Data</h4>
+          <p class="footer-source-note">Movie details and recommendations use the local dataset. Posters use a built-in placeholder, and trailer buttons search YouTube.</p>
         </div>
       </div>
 

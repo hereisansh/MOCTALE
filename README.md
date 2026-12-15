@@ -1,6 +1,6 @@
 # MOCTALE — Discover Movies Beyond Your Taste
 
-An end-to-end, production-ready **Content-Based Movie Recommendation Engine & Web Application** built with Python, Flask, Scikit-Learn, Pandas, and Vanilla JavaScript, powered by the TMDB 5,000 dataset and The Movie Database (TMDB) API.
+An end-to-end **Content-Based Movie Recommendation Engine & Web Application** built with Python, Flask, Scikit-Learn, Pandas, and Vanilla JavaScript. Movie metadata and recommendations use local project files, while trailer buttons open YouTube search results.
 
 Developed as an **Engineering Minor Project** showcasing natural language feature engineering, vector space modeling, cosine similarity metric projections, and an editorial cinema interface.
 
@@ -18,7 +18,7 @@ Developed as an **Engineering Minor Project** showcasing natural language featur
 - [9. REST API Reference](#9-rest-api-reference)
 - [10. Automated Testing](#10-automated-testing)
 - [11. Public Deployment (Render & GitHub)](#11-public-deployment-render--github)
-- [12. TMDB Legal Attribution](#12-tmdb-legal-attribution)
+- [12. Dataset Source](#12-dataset-source)
 
 ---
 
@@ -33,7 +33,8 @@ Traditional collaborative filtering systems suffer from the **cold-start problem
 - **Directional Cosine Metric:** Proves cinematic affinity by calculating directional angular distances across all 4,800 films in milliseconds.
 - **Fuzzy Search & Typo Resilience:** Employs multi-tiered search with `difflib` similarity cutoffs to handle misspelled titles gracefully.
 - **Editorial Cinema UI:** Inspired by A24's editorial minimalist visual aesthetic, featuring responsive cards, movie spotlight banners, and deep detail modals.
-- **Resilient TMDB Integration:** Fetches high-definition movie posters and backdrops with in-memory caching and clean SVG fallback artwork.
+- **Local Movie Data:** Reads movie details from the bundled dataset and uses a local SVG placeholder for posters.
+- **YouTube Trailer Search:** Builds a YouTube search link from each movie title and year without an external API key.
 
 ---
 
@@ -65,12 +66,12 @@ Traditional collaborative filtering systems suffer from the **cold-start problem
                      Internal Python Service Interfaces
                                        ▼
 +───────────────────────────────────+   +─────────────────────────────────────+
-|     RECOMMENDER SERVICE (ML)      |   |          TMDB API CLIENT            |
-|                                   |   |                                     |
-|  - Preloaded metadata DataFrame   |   |  - Thread-safe HTTP session         |
-|  - Precomputed nearest neighbors  |   |  - In-memory cache + fallback SVGs  |
-|  - Query-based cosine similarity  |   |  - High-res poster & backdrop URLs  |
-+───────────────────────────────────+   +─────────────────────────────────────+
+|     RECOMMENDER SERVICE (ML)      |
+|                                   |
+|  - Preloaded local metadata       |
+|  - Precomputed nearest neighbors  |
+|  - Query-based cosine similarity  |
++───────────────────────────────────+
                   │
                   ▼
 +─────────────────────────────────────────────────────────────────────────────+
@@ -117,8 +118,8 @@ Scores range between $0.0$ (no shared tokens) and $1.0$ (identical tag vector). 
 - **Backend:** Python 3.13, Flask 3.1, Gunicorn 21.2
 - **Data & ML:** Pandas 3.0, NumPy 2.3, Scikit-Learn 1.9, Scipy 1.18, NLTK 3.10
 - **Frontend:** Semantic HTML5, CSS3 (Modern Flexbox/Grid), Vanilla JavaScript (ES6+ Fetch API)
-- **External Data:** The Movie Database (TMDB) API
-- **Testing:** Python `unittest` (20 automated tests)
+- **Local Data:** Bundled TMDB 5,000 movie and credits datasets
+- **Testing:** Python `unittest` (25 automated tests)
 - **Hosting & CI/CD:** GitHub, Render Web Services
 
 ---
@@ -156,7 +157,6 @@ MOCTALE/
 │   ├── __init__.py
 │   ├── build_model.py          # Offline ETL, vectorization & artifact builder
 │   ├── recommender.py          # Recommendation and search engine
-│   └── tmdb_client.py          # TMDB artwork client with fallback logic
 │
 ├── static/                     # Web assets
 │   ├── css/
@@ -165,13 +165,12 @@ MOCTALE/
 │   │   └── main.js             # Client-side autocomplete, modal, and SPA logic
 │   └── images/
 │       ├── poster_placeholder.svg # Fallback poster artwork
-│       └── tmdb_logo.svg       # Official TMDB attribution badge
 │
 ├── templates/
 │   └── index.html              # Moctale single-page web interface
 │
 ├── tests/
-│   └── test_moctale.py         # Complete automated test suite (20 tests)
+│   └── test_moctale.py         # Complete automated test suite (25 tests)
 │
 └── movie-recommend-model.ipynb # Cleaned & verified Jupyter Notebook
 ```
@@ -206,12 +205,7 @@ source venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### Step 4: Configure Environment Variables
-Copy `.env.example` to `.env` and verify API credentials:
-```bash
-cp .env.example .env
-```
-*(A default TMDB API key is preconfigured in `src/tmdb_client.py` with safe offline fallback).*
+No movie API credentials are required. The app reads movie metadata from the bundled CSV files.
 
 ---
 
@@ -242,8 +236,8 @@ http://localhost:5000
 | `/` | `GET` | *None* | Serves the Moctale Single-Page Web Application. |
 | `/health` | `GET` | *None* | Health check endpoint returning loaded movie count. |
 | `/api/search` | `GET` | `q` (string), `limit` (int) | Search movies by exact, prefix, substring, or fuzzy match. |
-| `/api/recommend` | `GET` | `movie` (title or ID), `top_k` (int) | Generates top-K recommendations with TMDB posters & metadata. |
-| `/api/movie/<id>` | `GET` | `id` (int TMDB movie_id) | Retrieves full film synopsis, director, cast, and backdrops. |
+| `/api/recommend` | `GET` | `movie` (title or ID), `top_k` (int) | Generates top-K recommendations from local metadata. |
+| `/api/movie/<id>` | `GET` | `id` (int dataset movie ID) | Retrieves film synopsis, director, and cast from local metadata. |
 | `/api/featured` | `GET` | *None* | Returns curated collection of iconic films for archive view. |
 
 ### Sample Recommendation Response (`GET /api/recommend?movie=Inception&top_k=3`):
@@ -256,7 +250,7 @@ http://localhost:5000
     "release_year": 2010,
     "director": "Christopher Nolan",
     "vote_average": 8.1,
-    "poster_url": "https://image.tmdb.org/t/p/w500/edv5CZvWj09upOsy2Y6IwDhK8bt.jpg"
+    "poster_url": "/static/images/poster_placeholder.svg"
   },
   "recommendations": [
     {
@@ -266,7 +260,7 @@ http://localhost:5000
       "director": "Renny Harlin",
       "similarity_score": 0.3037,
       "match_percentage": 30,
-      "poster_url": "https://image.tmdb.org/t/p/w500/..."
+      "poster_url": "/static/images/poster_placeholder.svg"
     }
   ]
 }
@@ -276,7 +270,7 @@ http://localhost:5000
 
 ## 10. Automated Testing
 
-Run the automated test suite covering 27 unit and integration tests:
+Run the automated test suite:
 ```bash
 python -m unittest tests/test_moctale.py -v
 ```
@@ -284,7 +278,7 @@ All 27 tests verify:
 - Zero duplicate movie IDs and clean continuous index alignment.
 - Accurate recommendations for head, middle, and tail movies.
 - Fuzzy typo correction (e.g. `"avatr"` $\rightarrow$ `['Avatar', 'The Aviator', 'Salvador']`).
-- TMDB resilience under offline or timeout conditions with verified poster CDN fallback.
+- Local metadata and placeholder poster responses; trailer links search YouTube.
 - Archive pagination, duplicate exclusion, poster-first verification, and boundary parameter clamping.
 - Live ML stats API (`/api/ml-stats`) and interactive ML inspector API (`/api/ml-inspect`).
 - Standalone `/ml-engine` and `/architecture` route rendering.
@@ -321,14 +315,9 @@ The repository includes a ready-to-deploy [`render.yaml`](render.yaml) specifica
 
 ---
 
-## 12. TMDB Legal Attribution
+## 12. Dataset Source
 
-As per the TMDB Terms of Use:
-> *This product uses the TMDB API but is not endorsed or certified by TMDB.*
-
-- Movie posters, backdrops, and promotional artwork are provided courtesy of [The Movie Database (TMDB)](https://www.themoviedb.org/).
-- TMDB Brand Colors: `#0d253f`, `#01b4e4`, `#90cea1`.
-- TMDB official logo attribution is rendered prominently in the application footer.
+The project bundles the Kaggle TMDB 5000 Movies and Credits datasets as local CSV files. The application reads this local metadata and does not call the TMDB API or load hosted TMDB poster artwork. Posters use a built-in placeholder, and trailer links open YouTube search results.
 
 ---
 
